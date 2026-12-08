@@ -1,0 +1,105 @@
+# Buildkite CI for Linkwarden.
+#
+# Mirrors the checks the project's GitHub Actions CI (.github/workflows/ci.yml)
+# runs on pull requests. Each check is its own step so they run in parallel.
+# Every step pins Node 20 (the version the project targets) by running inside a
+# node:20-bookworm container and enabling Corepack for Yarn 4 (pinned in
+# package.json via packageManager).
+
+agents:
+  queue: "linux-large"
+
+steps:
+  # ---- Rank 2: build (also type-checks the Next.js app) -------------------
+  - label: ":nextjs: Build web app"
+    key: "build"
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      NEXTAUTH_SECRET: "very_sensitive_secret"
+      NEXTAUTH_URL: "http://127.0.0.1:3000/api/v1/auth"
+    plugins:
+      - docker#v5.11.0:
+          image: "node:20-bookworm"
+          propagate-environment: true
+          environment:
+            - "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"
+            - "NEXTAUTH_SECRET"
+            - "NEXTAUTH_URL"
+    command: |
+      corepack enable
+      yarn install --immutable
+      yarn prisma:generate
+      yarn web:build
+
+  # ---- Rank 1: unit tests (no database), one step per project area --------
+  - label: ":vitest: Unit — Web"
+    key: "unit-web"
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
+    plugins:
+      - docker#v5.11.0:
+          image: "node:20-bookworm"
+          propagate-environment: true
+          environment:
+            - "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"
+            - "AREAS"
+    command: |
+      corepack enable
+      yarn install --immutable
+      yarn prisma:generate
+      node .github/scripts/test-areas.mjs unit "Web" -- yarn vitest run
+
+  - label: ":vitest: Unit — Extension"
+    key: "unit-extension"
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
+    plugins:
+      - docker#v5.11.0:
+          image: "node:20-bookworm"
+          propagate-environment: true
+          environment:
+            - "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"
+            - "AREAS"
+    command: |
+      corepack enable
+      yarn install --immutable
+      yarn prisma:generate
+      node .github/scripts/test-areas.mjs unit "Extension" -- yarn vitest run
+
+  - label: ":vitest: Unit — Mobile"
+    key: "unit-mobile"
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
+    plugins:
+      - docker#v5.11.0:
+          image: "node:20-bookworm"
+          propagate-environment: true
+          environment:
+            - "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"
+            - "AREAS"
+    command: |
+      corepack enable
+      yarn install --immutable
+      yarn prisma:generate
+      node .github/scripts/test-areas.mjs unit "Mobile" -- yarn vitest run
+
+  - label: ":vitest: Unit — Worker and packages"
+    key: "unit-worker"
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
+    plugins:
+      - docker#v5.11.0:
+          image: "node:20-bookworm"
+          propagate-environment: true
+          environment:
+            - "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"
+            - "AREAS"
+    command: |
+      corepack enable
+      yarn install --immutable
+      yarn prisma:generate
+      node .github/scripts/test-areas.mjs unit "Worker and packages" -- yarn vitest run
