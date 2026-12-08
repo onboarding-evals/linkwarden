@@ -103,3 +103,19 @@ steps:
       yarn install --immutable
       yarn prisma:generate
       node .github/scripts/test-areas.mjs unit "Worker and packages" -- yarn vitest run
+
+  # ---- Rank 4: tests needing a service (Postgres), run via docker-compose --
+  - label: ":postgres: Integration — Database"
+    key: "integration-database"
+    plugins:
+      - docker-compose#v5.11.0:
+          run: "app"
+          config: ".buildkite/docker-compose.ci.yml"
+          volumes:
+            - ".:/workdir"
+    command: |
+      corepack enable
+      yarn install --immutable
+      yarn prisma:generate
+      yarn prisma:deploy
+      node .github/scripts/test-areas.mjs integration "Database" -- yarn vitest run

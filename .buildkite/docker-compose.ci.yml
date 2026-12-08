@@ -1,0 +1,29 @@
+# Used by the docker-compose Buildkite plugin for checks that need a database
+# (integration tests, and anything else that talks to Postgres). The "app"
+# service is a Node 20 container with the repo mounted; "postgres" mirrors the
+# postgres:16-alpine service the project's GitHub Actions CI uses.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: linkwarden
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    image: node:20-bookworm
+    working_dir: /workdir
+    environment:
+      DATABASE_URL: "postgresql://postgres:password@postgres:5432/linkwarden"
+      NEXTAUTH_SECRET: "very_sensitive_secret"
+      NEXTAUTH_URL: "http://127.0.0.1:3000/api/v1/auth"
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      AREAS: '["Database"]'
+    depends_on:
+      postgres:
+        condition: service_healthy
