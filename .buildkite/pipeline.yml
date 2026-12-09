@@ -1,0 +1,137 @@
+# Buildkite CI for Linkwarden.
+#
+# Mirrors the checks the project's GitHub Actions CI (.github/workflows/ci.yml)
+# runs on pull requests. Each GitHub job becomes one Buildkite step, pinned to
+# Node 20 (the version .github/actions/setup installs) via the node:20-bookworm
+# container, and Yarn 4 through corepack (packageManager in package.json).
+#
+# Ranks 1-3 (this file): the Build (next build = compile + type check) and the
+# four Unit test areas, none of which need a database or browsers.
+
+env:
+  # Required for `next build` and the web app to boot (see .github/workflows).
+  NEXTAUTH_SECRET: very_sensitive_secret
+  NEXTAUTH_URL: http://127.0.0.1:3000/api/v1/auth
+  # Keep the yarn download cache inside the checkout so Buildkite can cache it.
+  YARN_ENABLE_GLOBAL_CACHE: "false"
+  YARN_CACHE_FOLDER: /workdir/.yarn-cache
+  # Only the e2e jobs need Playwright's browsers (apps/web postinstall).
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+steps:
+  - label: ":nextjs: Build web app"
+    key: build
+    timeout_in_minutes: 30
+    agents:
+      queue: linux-medium
+    cache:
+      name: yarn-cache
+      paths:
+        - .yarn-cache
+    plugins:
+      - docker#v5.12.0:
+          image: node:20-bookworm
+          propagate-environment: true
+          workdir: /workdir
+    command: |
+      corepack enable
+      git config --global --add safe.directory /workdir
+      yarn install --immutable
+      yarn prisma:generate
+      yarn web:build
+
+  - label: ":vitest: Unit — Web"
+    key: unit-web
+    timeout_in_minutes: 25
+    agents:
+      queue: linux-small
+    env:
+      AREA: Web
+      AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
+    cache:
+      name: yarn-cache
+      paths:
+        - .yarn-cache
+    plugins:
+      - docker#v5.12.0:
+          image: node:20-bookworm
+          propagate-environment: true
+          workdir: /workdir
+    command: |
+      corepack enable
+      git config --global --add safe.directory /workdir
+      yarn install --immutable
+      yarn prisma:generate
+      node .github/scripts/test-areas.mjs unit "$$AREA" -- yarn vitest run
+
+  - label: ":vitest: Unit — Extension"
+    key: unit-extension
+    timeout_in_minutes: 25
+    agents:
+      queue: linux-small
+    env:
+      AREA: Extension
+      AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
+    cache:
+      name: yarn-cache
+      paths:
+        - .yarn-cache
+    plugins:
+      - docker#v5.12.0:
+          image: node:20-bookworm
+          propagate-environment: true
+          workdir: /workdir
+    command: |
+      corepack enable
+      git config --global --add safe.directory /workdir
+      yarn install --immutable
+      yarn prisma:generate
+      node .github/scripts/test-areas.mjs unit "$$AREA" -- yarn vitest run
+
+  - label: ":vitest: Unit — Mobile"
+    key: unit-mobile
+    timeout_in_minutes: 25
+    agents:
+      queue: linux-small
+    env:
+      AREA: Mobile
+      AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
+    cache:
+      name: yarn-cache
+      paths:
+        - .yarn-cache
+    plugins:
+      - docker#v5.12.0:
+          image: node:20-bookworm
+          propagate-environment: true
+          workdir: /workdir
+    command: |
+      corepack enable
+      git config --global --add safe.directory /workdir
+      yarn install --immutable
+      yarn prisma:generate
+      node .github/scripts/test-areas.mjs unit "$$AREA" -- yarn vitest run
+
+  - label: ":vitest: Unit — Worker and packages"
+    key: unit-worker-packages
+    timeout_in_minutes: 25
+    agents:
+      queue: linux-small
+    env:
+      AREA: Worker and packages
+      AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
+    cache:
+      name: yarn-cache
+      paths:
+        - .yarn-cache
+    plugins:
+      - docker#v5.12.0:
+          image: node:20-bookworm
+          propagate-environment: true
+          workdir: /workdir
+    command: |
+      corepack enable
+      git config --global --add safe.directory /workdir
+      yarn install --immutable
+      yarn prisma:generate
+      node .github/scripts/test-areas.mjs unit "$$AREA" -- yarn vitest run
