@@ -18,11 +18,12 @@ env:
   # Required for `next build` and the web app to boot (see .github/workflows).
   NEXTAUTH_SECRET: very_sensitive_secret
   NEXTAUTH_URL: http://127.0.0.1:3000/api/v1/auth
-  # Keep the yarn download cache inside the checkout so Buildkite can cache it.
-  YARN_ENABLE_GLOBAL_CACHE: "false"
-  YARN_CACHE_FOLDER: /workdir/.yarn-cache
   # Only the e2e jobs need Playwright's browsers (apps/web postinstall).
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+# No dependency cache: the hosted-agent cache volume came up empty on the second
+# build (build #2 logged "Mounted cache on .yarn-cache" over a 32K/1%-used
+# volume, i.e. nothing restored), so it bought nothing and was removed.
 
 steps:
   # ---------------------------------------------------------------------------
@@ -33,10 +34,6 @@ steps:
     timeout_in_minutes: 30
     agents:
       queue: linux-medium
-    cache:
-      name: yarn-cache
-      paths:
-        - .yarn-cache
     plugins:
       - docker#v5.12.0:
           image: node:20-bookworm
@@ -61,10 +58,6 @@ steps:
     env:
       AREA: Web
       AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
-    cache:
-      name: yarn-cache
-      paths:
-        - .yarn-cache
     plugins:
       - docker#v5.12.0:
           image: node:20-bookworm
@@ -85,10 +78,6 @@ steps:
     env:
       AREA: Extension
       AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
-    cache:
-      name: yarn-cache
-      paths:
-        - .yarn-cache
     plugins:
       - docker#v5.12.0:
           image: node:20-bookworm
@@ -109,10 +98,6 @@ steps:
     env:
       AREA: Mobile
       AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
-    cache:
-      name: yarn-cache
-      paths:
-        - .yarn-cache
     plugins:
       - docker#v5.12.0:
           image: node:20-bookworm
@@ -133,10 +118,6 @@ steps:
     env:
       AREA: Worker and packages
       AREAS: '["Web", "Extension", "Mobile", "Worker and packages"]'
-    cache:
-      name: yarn-cache
-      paths:
-        - .yarn-cache
     plugins:
       - docker#v5.12.0:
           image: node:20-bookworm
@@ -160,10 +141,6 @@ steps:
     env:
       AREA: Database
       AREAS: '["Database"]'
-    cache:
-      name: yarn-cache
-      paths:
-        - .yarn-cache
     command: bash .buildkite/steps/with-postgres.sh .buildkite/steps/run-integration.sh
 
   # ---------------------------------------------------------------------------
@@ -178,10 +155,6 @@ steps:
     env:
       SUITE: e2e-web
       AREAS: '["Login", "Permissions", "Search and no-email", "Imports"]'
-    cache:
-      name: yarn-cache
-      paths:
-        - .yarn-cache
     command: bash .buildkite/steps/with-postgres.sh .buildkite/steps/run-e2e.sh
 
   - label: ":playwright: E2E email"
@@ -192,10 +165,6 @@ steps:
     env:
       SUITE: e2e-email
       AREAS: '["Verification and codes", "Pre-hijacking and OIDC", "Delivery and upgrades"]'
-    cache:
-      name: yarn-cache
-      paths:
-        - .yarn-cache
     command: bash .buildkite/steps/with-postgres.sh .buildkite/steps/run-e2e.sh
 
   - label: ":playwright: E2E extension"
@@ -206,8 +175,4 @@ steps:
     env:
       SUITE: e2e-extension
       AREAS: '["Popup", "Options"]'
-    cache:
-      name: yarn-cache
-      paths:
-        - .yarn-cache
     command: bash .buildkite/steps/with-postgres.sh .buildkite/steps/run-e2e.sh

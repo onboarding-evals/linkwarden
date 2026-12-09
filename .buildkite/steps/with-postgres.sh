@@ -5,8 +5,7 @@
 # block, so we start PostgreSQL 16 (the version .github/workflows uses) in its
 # own container on a throwaway network, then run the given in-container script
 # in a Node 20 container joined to that network. The checkout is bind-mounted
-# at /workdir and the yarn download cache lives in it (.yarn-cache), so the
-# step-level Buildkite cache can persist it.
+# at /workdir.
 #
 # Usage: with-postgres.sh <path-to-in-container-script-relative-to-checkout>
 set -euo pipefail
@@ -51,8 +50,6 @@ docker run --rm --network "$NET" \
   -e DATABASE_URL="postgresql://postgres:password@${PG}:5432/linkwarden" \
   -e NEXTAUTH_SECRET=very_sensitive_secret \
   -e NEXTAUTH_URL=http://127.0.0.1:3000/api/v1/auth \
-  -e YARN_ENABLE_GLOBAL_CACHE=false \
-  -e YARN_CACHE_FOLDER=/workdir/.yarn-cache \
   -e E2E_BASE_URL=http://127.0.0.1:3000 \
   -e TEST_USERNAME=test-user \
   -e TEST_PASSWORD=password \
