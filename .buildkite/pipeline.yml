@@ -5,8 +5,14 @@
 # Node 20 (the version .github/actions/setup installs) via the node:20-bookworm
 # container, and Yarn 4 through corepack (packageManager in package.json).
 #
-# Ranks 1-3 (this file): the Build (next build = compile + type check) and the
-# four Unit test areas, none of which need a database or browsers.
+# Ranks 1-3: the Build (next build = compile + type check) and the four Unit
+# test areas, none of which need a database or browsers.
+# Ranks 4-5: the Integration area (needs PostgreSQL) and the three E2E suites
+# (need PostgreSQL, a built app and Playwright's Chromium). These run via the
+# helper scripts in .buildkite/steps/, which stand up a postgres container next
+# to a Node 20 container (hosted agents have no `services:` block). The GitHub
+# workflow splits each E2E suite into a matrix of areas; one step per suite here
+# loops over every area, so the whole suite still runs.
 
 env:
   # Required for `next build` and the web app to boot (see .github/workflows).
@@ -19,6 +25,9 @@ env:
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
 
 steps:
+  # ---------------------------------------------------------------------------
+  # Rank 2: build the web app (next build also type checks).
+  # ---------------------------------------------------------------------------
   - label: ":nextjs: Build web app"
     key: build
     timeout_in_minutes: 30
@@ -40,6 +49,10 @@ steps:
       yarn prisma:generate
       yarn web:build
 
+  # ---------------------------------------------------------------------------
+  # Rank 1: unit tests (no database, no browsers). One step per area, matching
+  # the GitHub matrix in .github/workflows/unit-tests.yml.
+  # ---------------------------------------------------------------------------
   - label: ":vitest: Unit — Web"
     key: unit-web
     timeout_in_minutes: 25
@@ -135,3 +148,66 @@ steps:
       yarn install --immutable
       yarn prisma:generate
       node .github/scripts/test-areas.mjs unit "$$AREA" -- yarn vitest run
+
+  # ---------------------------------------------------------------------------
+  # Rank 4: integration tests (need a database).
+  # ---------------------------------------------------------------------------
+  - label: ":postgres: Integration — Database"
+    key: integration-database
+    timeout_in_minutes: 30
+    agents:
+      queue: linux-medium
+    env:
+      AREA: Database
+      AREAS: '["Database"]'
+    cache:
+      name: yarn-cache
+      paths:
+        - .yarn-cache
+    command: bash .buildkite/steps/with-postgres.sh .buildkite/steps/run-integration.sh
+
+  # ---------------------------------------------------------------------------
+  # Rank 5: end-to-end / browser tests (need a database, a built app and
+  # Playwright's Chromium). One step per suite; each loops over its areas.
+  # ---------------------------------------------------------------------------
+  - label: ":playwright: E2E web"
+    key: e2e-web
+    timeout_in_minutes: 40
+    agents:
+      queue: linux-medium
+    env:
+      SUITE: e2e-web
+      AREAS: '["Login", "Permissions", "Search and no-email", "Imports"]'
+    cache:
+      name: yarn-cache
+      paths:
+        - .yarn-cache
+    command: bash .buildkite/steps/with-postgres.sh .buildkite/steps/run-e2e.sh
+
+  - label: ":playwright: E2E email"
+    key: e2e-email
+    timeout_in_minutes: 40
+    agents:
+      queue: linux-medium
+    env:
+      SUITE: e2e-email
+      AREAS: '["Verification and codes", "Pre-hijacking and OIDC", "Delivery and upgrades"]'
+    cache:
+      name: yarn-cache
+      paths:
+        - .yarn-cache
+    command: bash .buildkite/steps/with-postgres.sh .buildkite/steps/run-e2e.sh
+
+  - label: ":playwright: E2E extension"
+    key: e2e-extension
+    timeout_in_minutes: 40
+    agents:
+      queue: linux-medium
+    env:
+      SUITE: e2e-extension
+      AREAS: '["Popup", "Options"]'
+    cache:
+      name: yarn-cache
+      paths:
+        - .yarn-cache
+    command: bash .buildkite/steps/with-postgres.sh .buildkite/steps/run-e2e.sh
